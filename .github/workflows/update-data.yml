@@ -1,0 +1,49 @@
+name: Update data
+
+on:
+  schedule:
+    - cron: "0 4 * * *"
+      timezone: "Europe/London"
+  workflow_dispatch:
+    inputs:
+      months:
+        description: "new, all, or one month (YYYYMM)"
+        required: true
+        default: "new"
+
+permissions:
+  contents: write
+
+concurrency: update-data
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install -r scripts/requirements.txt
+      - name: Download
+        env:
+          MONTHS: ${{ inputs.months || 'new' }}
+        run: python -u scripts/download.py "$MONTHS"
+      - name: Combine
+        if: ${{ !cancelled() }}
+        run: python scripts/combine.py
+      - name: Commit
+        if: ${{ !cancelled() }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data combined
+          if git diff --cached --quiet; then
+            echo "No changes."
+          else
+            new=$(git diff --cached --name-only --diff-filter=A -- data | wc -l)
+            corrected=$(git diff --cached --name-only --diff-filter=M -- data | sed 's|.*/||' | cut -c1-6 | xargs)
+            git commit -q -m "Update data: $new new, corrected: ${corrected:-none}"
+            git push
+          fi
