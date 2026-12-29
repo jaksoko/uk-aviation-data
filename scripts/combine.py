@@ -52,12 +52,15 @@ def main():
             for row in read_rows(path):
                 writer.writerow([row[column] for column in columns])
                 count += 1
-        # A fixed timestamp keeps the output identical when the data is unchanged.
-        content = gzip.compress(text.getvalue().encode("utf-8"), 9, mtime=0)
+        content = text.getvalue().encode("utf-8")
         output = ROOT / "combined" / name
+        # Leave the file alone when the data is unchanged, so no commit is needed.
+        if output.exists() and gzip.decompress(output.read_bytes()) == content:
+            print(f"{name}: {count:,} rows, unchanged")
+            continue
         output.parent.mkdir(exist_ok=True)
-        output.write_bytes(content)
-        print(f"{name}: {count:,} rows, {len(content) / 1e6:.1f} MB")
+        output.write_bytes(gzip.compress(content, 9, mtime=0))
+        print(f"{name}: {count:,} rows, updated")
 
 
 if __name__ == "__main__":
